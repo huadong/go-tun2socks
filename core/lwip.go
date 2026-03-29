@@ -4,6 +4,7 @@ package core
 #cgo CFLAGS: -I./c/include
 #include "lwip/tcp.h"
 #include "lwip/udp.h"
+#include "lwip/ip_addr.h"
 #include "lwip/timeouts.h"
 */
 import "C"
@@ -38,12 +39,14 @@ type lwipStack struct {
 // NewLWIPStack listens for any incoming connections/packets and registers
 // corresponding accept/recv callback functions.
 func NewLWIPStack() LWIPStack {
-	tcpPCB := C.tcp_new()
+	// Dual-stack listen/bind so IPv6 TUN traffic (Android/global route ::/0) is accepted,
+	// not only IPv4. Default tcp_new()+IP_ADDR_ANY is IPv4-only when LWIP_IPV4&&LWIP_IPV6.
+	tcpPCB := C.tcp_new_ip_type(C.IPADDR_TYPE_ANY)
 	if tcpPCB == nil {
-		panic("tcp_new return nil")
+		panic("tcp_new_ip_type return nil")
 	}
 
-	err := C.tcp_bind(tcpPCB, C.IP_ADDR_ANY, 0)
+	err := C.tcp_bind(tcpPCB, C.IP_ANY_TYPE, 0)
 	switch err {
 	case C.ERR_OK:
 		break
@@ -63,12 +66,12 @@ func NewLWIPStack() LWIPStack {
 
 	setTCPAcceptCallback(tcpPCB)
 
-	udpPCB := C.udp_new()
+	udpPCB := C.udp_new_ip_type(C.IPADDR_TYPE_ANY)
 	if udpPCB == nil {
 		panic("could not allocate udp pcb")
 	}
 
-	err = C.udp_bind(udpPCB, C.IP_ADDR_ANY, 0)
+	err = C.udp_bind(udpPCB, C.IP_ANY_TYPE, 0)
 	if err != C.ERR_OK {
 		panic("address already in use")
 	}
